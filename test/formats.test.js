@@ -73,3 +73,47 @@ test("openPullRequest rejects bad input", async () => {
   await assert.rejects(openPullRequest({ token: "t", repo: "bad", path: "a", content: "" }), /repo/);
   await assert.rejects(openPullRequest({ token: "t", repo: "o/r", path: "../a", content: "" }), /path/);
 });
+
+function fakeGitHub({ branches = ["main"], openPrs = {} } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    const path = url.replace("https://api.github.com", "");
+    calls.push(`${opts.method} ${path}`);
+    const json = (status, body) => ({ ok: status < 400, status, json: async () => body, statusText: "" });
+    if (opts.method === "GET" && path === "/repos/o/r") return json(200, { default_branch: "main" });
+    const ref = path.match(/^\/repos\/o\/r\/git\/ref\/heads\/(.+)$/);
+    if (opts.method === "GET" && ref) {
+      const b = decodeURIComponent(ref[1]);
+      return branches.includes(b) ? json(200, { object: { sha: "abc" } }) : json(404, {});
+    }
+    if (opts.method === "GET" && path.includes("/contents/")) return json(404, {});
+    const pulls = path.match(/^\/repos\/o\/r\/pulls\?state=open&head=(.+)$/);
+    if (opts.method === "GET" && pulls) return json(200, openPrs[decodeURIComponent(pulls[1])] || []);
+    if (opts.method === "POST" && path.endsWith("/pulls")) return json(201, { html_url: "https://github.com/o/r/pull/9", number: 9 });
+    return json(201, {});
+  };
+  return { calls, fetchImpl };
+}
+
+test("into an existing branch with an open PR: commits there and reuses the PR", async () => {
+  const gh = fakeGitHub({ branches: ["main", "patch-1"], openPrs: { "o:patch-1": [{ number: 349, html_url: "https://github.com/o/r/pull/349" }] } });
+  const pr = await openPullRequest({ token: "t", repo: "o/r", path: "c/182.vtt", content: "WEBVTT\n", into: "patch-1", fetchImpl: gh.fetchImpl });
+  assert.deepEqual([pr.number, pr.existing, pr.fellBack, pr.branch], [349, true, false, "patch-1"]);
+  assert.ok(!gh.calls.some((c) => c.startsWith("POST")), "no new branch or PR");
+  assert.ok(gh.calls.includes("PUT /repos/o/r/contents/c/182.vtt"));
+});
+
+test("into an existing branch without a PR: opens one from it", async () => {
+  const gh = fakeGitHub({ branches: ["main", "patch-1"] });
+  const pr = await openPullRequest({ token: "t", repo: "o/r", path: "c/182.vtt", content: "WEBVTT\n", into: "patch-1", fetchImpl: gh.fetchImpl });
+  assert.deepEqual([pr.number, pr.existing, pr.branch], [9, false, "patch-1"]);
+  assert.ok(!gh.calls.includes("POST /repos/o/r/git/refs"));
+});
+
+test("into a branch that isn't in the repo: falls back to a new branch", async () => {
+  const gh = fakeGitHub();
+  const pr = await openPullRequest({ token: "t", repo: "o/r", path: "c/182.vtt", content: "WEBVTT\n", into: "fork-branch", fetchImpl: gh.fetchImpl });
+  assert.equal(pr.fellBack, true);
+  assert.match(pr.branch, /^hamahang\/182\.vtt-/);
+  assert.ok(gh.calls.includes("POST /repos/o/r/git/refs"));
+});

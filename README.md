@@ -39,6 +39,7 @@ Everything can also be set with URL parameters, so another site can link straigh
 | `offset` | Tap delay in seconds, subtracted from every tap to make up for reaction time. Default `0.25`. |
 | `name` | File name for downloads. |
 | `repo`, `path`, `base`, `title` | Defaults for the pull request form. |
+| `branch` | Add the file to this existing branch (e.g. an open pull request's) instead of opening a new one. |
 
 If both `audio` and `lyrics` are given, the session starts right away.
 
@@ -54,7 +55,7 @@ Space or Enter = this line · S = silence · Z or Backspace = undo · ← / → 
 
 ## Pull requests
 
-**Save / Export → Open a pull request** creates a branch, commits the VTT to the given path, and opens a PR against the base branch (the repo's default if left blank). It talks to `api.github.com` directly from the browser.
+**Save / Export → Open a pull request** creates a branch, commits the VTT to the given path, and opens a PR against the base branch (the repo's default if left blank). If **Add to branch** names an existing branch, the VTT is committed there instead and that branch's open PR is reused (one is opened if it has none). If the branch isn't in the repo, as with a PR from a fork, it falls back to a new branch. It talks to `api.github.com` directly from the browser.
 
 It needs a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new):
 

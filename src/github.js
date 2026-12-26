@@ -1,5 +1,8 @@
 // Open a pull request that adds or updates one file, using the GitHub REST API
-// from the browser (api.github.com allows CORS). Needs a token that can write
+// from the browser (api.github.com allows CORS). With `into`, the file is
+// committed to that existing branch instead, and its open pull request is
+// reused (one is opened if it has none); if the branch isn't in the repo
+// (e.g. a pull request from a fork), it falls back to a new branch. Needs a token that can write
 // contents and open pull requests on the target repo, e.g. a fine-grained
 // personal access token scoped to that one repo with
 // "Contents: read and write" and "Pull requests: read and write".
@@ -12,7 +15,8 @@ export async function openPullRequest({
   path, // e.g. "static/lyrics/golhaye-rangarang/256.vtt"
   content, // file text
   base = null, // defaults to the repo's default branch
-  branch = null,
+  branch = null, // name for the new branch (default: hamahang/<file>-<time>)
+  into = null, // existing branch to commit to, e.g. a pull request's branch
   title = null,
   body = "",
   message = null,
@@ -50,8 +54,17 @@ export async function openPullRequest({
   if (!ref) throw new Error(`Branch ${baseBranch} not found in ${repo}.`);
 
   const fileName = path.split("/").pop();
-  const headBranch = branch || `hamahang/${fileName.replace(/[^\w.-]+/g, "-")}-${stamp()}`;
-  await gh("POST", `/repos/${repo}/git/refs`, { ref: `refs/heads/${headBranch}`, sha: ref.object.sha });
+  let headBranch = null;
+  let fellBack = false;
+  if (into) {
+    if (await gh("GET", `/repos/${repo}/git/ref/heads/${encodeURIComponent(into)}`)) headBranch = into;
+    else fellBack = true;
+  }
+  const reuse = !!headBranch;
+  if (!reuse) {
+    headBranch = branch || `hamahang/${fileName.replace(/[^\w.-]+/g, "-")}-${stamp()}`;
+    await gh("POST", `/repos/${repo}/git/refs`, { ref: `refs/heads/${headBranch}`, sha: ref.object.sha });
+  }
 
   const existing = await gh("GET", `/repos/${repo}/contents/${encPath}?ref=${encodeURIComponent(headBranch)}`);
   const verb = existing ? "Update" : "Add";
@@ -62,13 +75,24 @@ export async function openPullRequest({
     ...(existing?.sha ? { sha: existing.sha } : {}),
   });
 
+  if (reuse) {
+    const owner = repo.split("/")[0];
+    const open = await gh(
+      "GET",
+      `/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${headBranch}`)}`
+    );
+    if (open && open.length) {
+      return { url: open[0].html_url, number: open[0].number, branch: headBranch, existing: true, fellBack };
+    }
+  }
+
   const pr = await gh("POST", `/repos/${repo}/pulls`, {
     title: title || `${verb} ${fileName}`,
     head: headBranch,
     base: baseBranch,
     body,
   });
-  return { url: pr.html_url, number: pr.number, branch: headBranch };
+  return { url: pr.html_url, number: pr.number, branch: headBranch, existing: false, fellBack };
 }
 
 export function base64Utf8(text) {
