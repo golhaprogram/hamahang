@@ -77,10 +77,11 @@
 
     <section>
       <h3>Open a pull request</h3>
-      <p class="note">Commits the VTT to a new branch and opens a PR. Needs a GitHub fine-grained token for that repo with
+      <p class="note">Commits the VTT to a new branch and opens a PR, or adds it to an existing branch and its PR. Needs a GitHub fine-grained token for that repo with
         <b>Contents</b> and <b>Pull requests</b> set to read and write. The token is only sent to api.github.com.</p>
       <label>Repository (owner/name) <input id="gh-repo" placeholder="owner/repo"></label>
       <label>Path in repo <input id="gh-path" placeholder="lyrics/song.vtt"></label>
+      <label>Add to branch (optional: an open pull request's branch) <input id="gh-branch" placeholder="blank = new branch and pull request"></label>
       <label>Base branch (blank = default) <input id="gh-base"></label>
       <label>PR title (optional) <input id="gh-title"></label>
       <label>Token <input id="gh-token" type="password" autocomplete="off"></label>

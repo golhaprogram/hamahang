@@ -19,6 +19,11 @@ if (params.has("path")) {
   if (!params.has("name")) $("#file-name").value = params.get("path").split("/").pop();
 }
 if (params.has("base")) $("#gh-base").value = params.get("base");
+if (params.has("branch")) $("#gh-branch").value = params.get("branch");
+const prButtonLabel = () =>
+  ($("#gh-open").textContent = $("#gh-branch").value.trim() ? "Add to pull request" : "Open pull request");
+$("#gh-branch").addEventListener("input", prButtonLabel);
+prButtonLabel();
 if (params.has("title")) $("#gh-title").value = params.get("title");
 $("#gh-token").value = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || "";
 $("#gh-remember").checked = !!localStorage.getItem(TOKEN_KEY);
@@ -144,20 +149,23 @@ $("#gh-open").addEventListener("click", async () => {
 
   const { stampedCount: stamped, total } = sync.model;
   btn.disabled = true;
-  status.textContent = "Opening pull request…";
+  const into = $("#gh-branch").value.trim() || null;
+  status.textContent = into ? `Committing to ${into}…` : "Opening pull request…";
   try {
     const pr = await openPullRequest({
       token,
       repo: $("#gh-repo").value.trim(),
       path: $("#gh-path").value.trim(),
       base: $("#gh-base").value.trim() || null,
+      into,
       title: $("#gh-title").value.trim() || null,
       content: sync.toVTT(),
       body: `Timed with [Hamahang](https://github.com/golhaprogram/hamahang): ${stamped} of ${total} lines.`,
     });
     status.innerHTML = "";
     const a = Object.assign(document.createElement("a"), { href: pr.url, target: "_blank", rel: "noopener" });
-    a.textContent = `Pull request #${pr.number} opened ↗`;
+    a.textContent = pr.existing ? `Added to pull request #${pr.number} ↗` : `Pull request #${pr.number} opened ↗`;
+    if (pr.fellBack) status.append(`Branch ${into} isn't in ${$("#gh-repo").value.trim()} (a pull request from a fork?), so this went to a new branch. `);
     status.append(a);
   } catch (e) {
     status.textContent = e.message;
